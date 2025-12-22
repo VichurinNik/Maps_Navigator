@@ -1,5 +1,6 @@
 import heapq
 import osmnx as ox
+import math
 from collections import OrderedDict
 
 
@@ -43,7 +44,7 @@ class RouteCalculator:
             if use_cache:
                 route = self._shortest_path_cached(orig_node, dest_node)
             else:
-                route = self._shortest_path_dijkstra(orig_node, dest_node)
+                route = self._shortest_path_astar(orig_node, dest_node)
 
             if not route:
                 raise Exception("Маршрут не найден")
@@ -77,7 +78,7 @@ class RouteCalculator:
             self.route_cache[cache_key] = path
             return path
 
-        path = self._shortest_path_dijkstra(orig_node, dest_node)
+        path = self._shortest_path_astar(orig_node, dest_node)
 
         # Сохраняем в кэш
         if path:
@@ -95,47 +96,102 @@ class RouteCalculator:
 
         return path
 
-    def _shortest_path_dijkstra(self, orig_node, dest_node):
-        """Алгоритм Дейкстры без кэширования"""
+    def _haversine_distance(self, node1, node2):
+        """
+        Вычисляет расстояние по формуле гаверсинуса между двумя узлами
+        (геодезическое расстояние по поверхности сферы)
+        """
+        # Получаем координаты узлов
+        node1_data = self.graph.nodes[node1]
+        node2_data = self.graph.nodes[node2]
+
+        lat1, lon1 = math.radians(node1_data['y']), math.radians(node1_data['x'])
+        lat2, lon2 = math.radians(node2_data['y']), math.radians(node2_data['x'])
+
+        # Разницы координат
+        dlat = lat2 - lat1
+        dlon = lon2 - lon1
+
+        # Формула гаверсинуса
+        a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+        c = 2 * math.asin(math.sqrt(a))
+
+        # Радиус Земли в метрах
+        radius = 6371000
+
+        return radius * c
+
+    def _shortest_path_astar(self, orig_node, dest_node):
+        """Алгоритм A* без кэширования"""
         if orig_node not in self.graph.nodes or dest_node not in self.graph.nodes:
             return None
 
-        distances = {node: float('inf') for node in self.graph.nodes}
-        distances[orig_node] = 0
+        # Кэш для эвристических расстояний
+        heuristic_cache = {}
+
+        def get_heuristic(node):
+            """Получает эвристическое расстояние от узла до цели"""
+            if node in heuristic_cache:
+                return heuristic_cache[node]
+
+            distance = self._haversine_distance(node, dest_node)
+            heuristic_cache[node] = distance
+            return distance
+
+        # Инициализация структур данных
+        g_scores = {node: float('inf') for node in self.graph.nodes}
+        g_scores[orig_node] = 0
+
+        f_scores = {node: float('inf') for node in self.graph.nodes}
+        f_scores[orig_node] = get_heuristic(orig_node)
+
         previous_nodes = {}
         visited = set()
 
-        priority_queue = [(0, orig_node)]
+        # Приоритетная очередь для узлов, которые нужно исследовать
+        # Элементы: (f_score, g_score, node)
+        priority_queue = [(f_scores[orig_node], g_scores[orig_node], orig_node)]
 
         while priority_queue:
-            current_distance, current_node = heapq.heappop(priority_queue)
+            current_f_score, current_g_score, current_node = heapq.heappop(priority_queue)
 
-            if current_node in visited:
+            # Если этот узел уже обработан с лучшим f_score, пропускаем
+            if current_node in visited and current_f_score > f_scores[current_node]:
                 continue
+
             visited.add(current_node)
 
+            # Если достигли цели
             if current_node == dest_node:
                 break
 
+            # Получаем соседей текущего узла
             edges_data = self.graph[current_node]
 
             for neighbor, edge_dict in edges_data.items():
                 if neighbor in visited:
                     continue
 
+                # Находим минимальный вес ребра между current_node и neighbor
                 min_edge_weight = float('inf')
                 for edge_key, edge_attrs in edge_dict.items():
                     edge_weight = edge_attrs.get(self.weight, 1)
                     if edge_weight < min_edge_weight:
                         min_edge_weight = edge_weight
 
-                new_distance = current_distance + min_edge_weight
+                # Предварительный g_score для соседа
+                tentative_g_score = current_g_score + min_edge_weight
 
-                if new_distance < distances[neighbor]:
-                    distances[neighbor] = new_distance
+                # Если нашли лучший путь к соседу
+                if tentative_g_score < g_scores[neighbor]:
                     previous_nodes[neighbor] = current_node
-                    heapq.heappush(priority_queue, (new_distance, neighbor))
+                    g_scores[neighbor] = tentative_g_score
+                    f_scores[neighbor] = tentative_g_score + get_heuristic(neighbor)
 
+                    # Добавляем в очередь
+                    heapq.heappush(priority_queue, (f_scores[neighbor], g_scores[neighbor], neighbor))
+
+        # Восстанавливаем путь, если он существует
         if dest_node not in previous_nodes and orig_node != dest_node:
             return None
 
