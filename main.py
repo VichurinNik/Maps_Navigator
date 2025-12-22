@@ -2,6 +2,7 @@
 Главный модуль приложения
 """
 import sys
+import time  # Добавляем импорт модуля time
 from PyQt6.QtWidgets import QApplication
 
 from graph_manager import GraphManager
@@ -53,6 +54,9 @@ class MapAppController:
             self.window.set_loading(True)
             self.window.update_info("Построение маршрута...")
 
+            # Начинаем измерение времени
+            start_time = time.time()
+
             # Получаем калькулятор для выбранного типа транспорта
             if transport_type not in self.route_calculators:
                 self.window.update_info(f"Тип транспорта '{transport_type}' не поддерживается")
@@ -78,15 +82,21 @@ class MapAppController:
                 end_address
             )
 
-            # Обновляем информацию о маршруте
+            # Завершаем измерение времени
+            end_time = time.time()
+            elapsed_time = end_time - start_time
+
+            # Обновляем информацию о маршруте с временем выполнения
             route_info = route_calculator.calculate_route_info(
                 route_length_km, transport_type
             )
-            self.window.update_info(route_info)
+            route_info += f"\nВремя построения: {elapsed_time:.2f} секунд"
 
-            # Обновляем информацию о кэше (для отладки)
+            # Добавляем информацию о кэше
             cache_info = route_calculator.get_cache_info()
-            print(f"Кэш маршрутов: {cache_info['route_cache']['size']} записей")
+            route_info += f"\nКэш маршрутов: {cache_info['route_cache']['size']} записей"
+            print(elapsed_time)
+            self.window.update_info(route_info)
 
         except Exception as e:
             error_msg = str(e)
