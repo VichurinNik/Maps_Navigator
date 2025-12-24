@@ -3,7 +3,7 @@ from PyQt6.QtWidgets import QMessageBox
 
 
 def cleanup_temp_files():
-    temp_files = ["route.html"]
+    temp_files = ["route.html", "temp_map.html"]
 
     for file in temp_files:
         if os.path.exists(file):

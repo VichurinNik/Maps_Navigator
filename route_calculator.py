@@ -3,6 +3,7 @@ import math
 from collections import OrderedDict
 import osmnx as ox
 
+
 class RouteCalculator:
     """
     Класс для расчета оптимальных маршрутов на графе дорожной сети.
@@ -34,11 +35,11 @@ class RouteCalculator:
 
     def calculate_route(self, start_address, end_address, use_cache=True):
         """
-        Рассчитывает маршрут между двумя текстовыми адресами.
+        Рассчитывает маршрут между двумя текстовыми адресами или координатами.
 
         Args:
-            start_address (str): Адрес отправления.
-            end_address (str): Адрес назначения.
+            start_address (str): Адрес отправления или координаты в формате "lat, lon".
+            end_address (str): Адрес назначения или координаты в формате "lat, lon".
             use_cache (bool, optional): Использовать ли кэширование маршрутов. По умолчанию True.
 
         Returns:
@@ -52,8 +53,9 @@ class RouteCalculator:
             Exception: Если адрес не найден или маршрут невозможно построить.
         """
         try:
-            orig = self._geocode_cached(start_address)
-            dest = self._geocode_cached(end_address)
+            # Проверяем, является ли ввод координатами
+            orig = self._parse_input(start_address)
+            dest = self._parse_input(end_address)
 
             orig_node = ox.nearest_nodes(self.graph, orig[1], orig[0])
             dest_node = ox.nearest_nodes(self.graph, dest[1], dest[0])
@@ -73,6 +75,32 @@ class RouteCalculator:
 
         except Exception as e:
             raise Exception(f"Ошибка расчета маршрута: {e}")
+
+    def _parse_input(self, input_str):
+        """
+        Парсит входную строку, определяя, является ли она координатами или адресом.
+
+        Args:
+            input_str (str): Входная строка (адрес или координаты).
+
+        Returns:
+            tuple: Координаты (latitude, longitude).
+        """
+        # Пробуем распарсить как координаты
+        try:
+            # Удаляем лишние пробелы и разделяем по запятой
+            parts = input_str.strip().split(',')
+            if len(parts) == 2:
+                lat = float(parts[0].strip())
+                lon = float(parts[1].strip())
+                # Проверяем, что координаты в допустимом диапазоне
+                if -90 <= lat <= 90 and -180 <= lon <= 180:
+                    return (lat, lon)
+        except (ValueError, AttributeError):
+            pass
+
+        # Если не удалось распарсить как координаты, считаем адресом
+        return self._geocode_cached(input_str)
 
     def _geocode_cached(self, address):
         """
@@ -304,3 +332,4 @@ class RouteCalculator:
                 'size': len(self.geocode_cache)
             }
         }
+
