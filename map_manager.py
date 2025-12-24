@@ -9,12 +9,27 @@ from config import STATIC_MAP, ROUTE_MAP
 
 
 class MapManager:
+    """
+    Менеджер для управления визуализацией карт в приложении PyQt6.
+
+    Класс отвечает за инициализацию компонента QWebEngineView, генерацию
+    динамического HTML-контента с библиотекой Leaflet.js и отображение
+    маршрутов на интерактивной карте.
+
+    Attributes:
+        webview (QWebEngineView): Виджет браузера для отображения карты.
+    """
 
     def __init__(self):
+        """Инициализирует экземпляр MapManager и настраивает веб-движок."""
         self.webview = QWebEngineView()
         self._setup_webview()
 
     def _setup_webview(self):
+        """
+        Настраивает политики изменения размера и права доступа для QWebEngineView.
+        Разрешает доступ к локальным файлам и удаленным URL для загрузки тайлов OSM.
+        """
         self.webview.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Expanding
@@ -29,6 +44,12 @@ class MapManager:
         )
 
     def load_static_map(self):
+        """
+        Загружает статическую карту (начальный экран) из файла, указанного в конфиге.
+
+        Returns:
+            bool: True, если файл карты существует и загрузка началась, иначе False.
+        """
         if os.path.exists(STATIC_MAP):
             url = QUrl.fromLocalFile(os.path.abspath(STATIC_MAP))
             self.webview.load(url)
@@ -37,14 +58,17 @@ class MapManager:
 
     def show_route(self, route_coords, start_loc, end_loc, start_name, end_name):
         """
-        Отображает маршрут на карте
+        Генерирует HTML-страницу с маршрутом и отображает её в виджете.
 
         Args:
-            route_coords: Список координат маршрута
-            start_loc: Координаты начальной точки
-            end_loc: Координаты конечной точки
-            start_name: Название начальной точки
-            end_name: Название конечной точки
+            route_coords (list): Список координат пути [(lat, lon), ...].
+            start_loc (tuple): Координаты точки старта (lat, lon).
+            end_loc (tuple): Координаты точки финиша (lat, lon).
+            start_name (str): Название адреса отправления для всплывающего окна.
+            end_name (str): Название адреса назначения для всплывающего окна.
+
+        Raises:
+            Exception: Если не удалось записать временный HTML-файл или обновить карту.
         """
         try:
             # Подготовка данных для JavaScript
@@ -65,6 +89,22 @@ class MapManager:
             raise Exception(f"Ошибка отображения карты: {e}")
 
     def _generate_map_html(self, route_js, start_loc, end_loc, start_name, end_name):
+        """
+        Формирует строку HTML/JavaScript кода для библиотеки Leaflet.
+
+        Создает интерактивную карту, рисует синюю линию маршрута,
+        расставляет маркеры старта/финиша и автоматически масштабирует обзор.
+
+        Args:
+            route_js (list): JSON-совместимый список координат пути.
+            start_loc (tuple): Точка старта [lat, lon].
+            end_loc (tuple): Точка финиша [lat, lon].
+            start_name (str): Имя начальной точки.
+            end_name (str): Имя конечной точки.
+
+        Returns:
+            str: Полный HTML-код страницы.
+        """
         return f"""
         <!DOCTYPE html>
         <html>
@@ -106,7 +146,7 @@ class MapManager:
                 L.marker(endPoint).addTo(map)
                     .bindPopup("<b>Финиш:</b><br>{end_name}");
 
-                // Подгонка карты
+                // Подгонка карты под границы маршрута
                 map.fitBounds(polyline.getBounds(), {{padding: [20, 20]}});
 
                 // Информационная панель
@@ -123,4 +163,10 @@ class MapManager:
         """
 
     def get_widget(self):
+        """
+        Возвращает виджет карты для встраивания в макет (Layout) основного окна.
+
+        Returns:
+            QWebEngineView: Экземпляр виджета браузера.
+        """
         return self.webview

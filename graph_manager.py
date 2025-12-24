@@ -6,14 +6,32 @@ ox.settings.log_console = False
 
 
 class GraphManager:
+    """
+    Менеджер для работы с графами дорожной сети OpenStreetMap.
+
+    Класс управляет жизненным циклом графов различных типов (автомобильный, пешеходный,
+    велосипедный): от их загрузки из OpenStreetMap и сохранения на диск до ленивой
+    загрузки в оперативную память.
+
+    Attributes:
+        drive_graph (networkx.MultiDiGraph): Граф для автомобильных маршрутов.
+        walk_graph (networkx.MultiDiGraph): Граф для пешеходных маршрутов.
+        bike_graph (networkx.MultiDiGraph): Граф для велосипедных маршрутов.
+    """
 
     def __init__(self):
+        """Инициализирует менеджер графов с пустыми значениями (Lazy Loading)."""
         self.drive_graph = None
         self.walk_graph = None
         self.bike_graph = None
 
     def ensure_graphs_exist(self):
-        """Проверяет существование всех необходимых графов"""
+        """
+        Проверяет наличие локальных файлов графов (.graphml) на диске.
+        Если файл отсутствует, инициирует процесс скачивания и создания графа.
+
+        Использует пути из словаря GRAPH_FILES в конфигурации.
+        """
         if not os.path.exists(GRAPH_FILES["drive"]):
             self._create_graph("drive")
 
@@ -24,6 +42,18 @@ class GraphManager:
             self._create_graph("bike")
 
     def _create_graph(self, graph_type):
+        """
+        Скачивает данные из OpenStreetMap и сохраняет их в формате GraphML.
+
+        Метод использует центральную точку INITIAL_LOCATION и радиус DISTANCE
+        из файла конфигурации для определения области покрытия.
+
+        Args:
+            graph_type (str): Тип графа ("drive", "walk" или "bike").
+
+        Raises:
+            Exception: Если произошла ошибка при загрузке данных или сохранении файла.
+        """
         try:
             if graph_type == "bike":
                 network_type = "bike"
@@ -46,7 +76,22 @@ class GraphManager:
             raise
 
     def load_graph(self, graph_type):
-        """Загружает граф указанного типа"""
+        """
+        Загружает граф указанного типа в оперативную память.
+
+        Реализует механизм 'ленивой загрузки': граф считывается с диска только
+        при первом обращении и кэшируется внутри экземпляра класса.
+
+        Args:
+            graph_type (str): Тип графа ("drive", "walk" или "bike").
+
+        Returns:
+            networkx.MultiDiGraph: Объект графа дорожной сети.
+
+        Raises:
+            ValueError: Если передан неизвестный тип графа.
+            FileNotFoundError: Если файл графа отсутствует на диске (нужно вызвать ensure_graphs_exist).
+        """
         if graph_type == "drive":
             if self.drive_graph is None:
                 self.drive_graph = ox.load_graphml(GRAPH_FILES["drive"])

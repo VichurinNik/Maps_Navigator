@@ -1,8 +1,10 @@
 """
-Главный модуль приложения
+Главный модуль приложения карт с маршрутизацией.
+Координирует взаимодействие между UI, менеджером графов и калькулятором маршрутов.
 """
+
 import sys
-import time  # Добавляем импорт модуля time
+import time
 from PyQt6.QtWidgets import QApplication
 
 from graph_manager import GraphManager
@@ -12,9 +14,27 @@ from utils import cleanup_temp_files, show_error_dialog
 
 
 class MapAppController:
-    """Контроллер приложения, связывающий все компоненты"""
+    """
+    Основной контроллер приложения для построения маршрутов.
+
+    Отвечает за:
+    - Инициализацию компонентов приложения
+    - Управление графами для разных типов транспорта
+    - Координацию между пользовательским интерфейсом и логикой маршрутизации
+    - Обработку запросов на построение маршрутов
+    - Управление жизненным циклом приложения
+    """
 
     def __init__(self):
+        """
+        Инициализирует контроллер приложения.
+
+        Создает:
+        - Экземпляр QApplication
+        - GraphManager для работы с графами маршрутов
+        - RouteCalculator для каждого типа транспорта
+        - Главное окно приложения
+        """
         self.app = QApplication(sys.argv)
         self.graph_manager = GraphManager()
 
@@ -33,11 +53,22 @@ class MapAppController:
         for transport_type, graph in self.graphs.items():
             self.route_calculators[transport_type] = RouteCalculator(graph)
 
-        # Создаем главное окно
+        # Создаем главное окно с callback-функцией для построения маршрутов
         self.window = MainWindow(self.build_route)
 
     def build_route(self):
-        """Обработчик построения маршрута"""
+        """
+        Обрабатывает запрос на построение маршрута.
+
+        Выполняет:
+        1. Получение входных данных из интерфейса
+        2. Валидацию введенных адресов
+        3. Расчет маршрута с использованием соответствующего калькулятора
+        4. Отображение маршрута на карте
+        5. Вывод информации о маршруте и времени выполнения
+
+        Обрабатывает исключения и обновляет UI в случае ошибок.
+        """
         # Получаем данные из интерфейса
         inputs = self.window.get_inputs()
         start_address = inputs['start']
@@ -54,7 +85,7 @@ class MapAppController:
             self.window.set_loading(True)
             self.window.update_info("Построение маршрута...")
 
-            # Начинаем измерение времени
+            # Начинаем измерение времени выполнения
             start_time = time.time()
 
             # Получаем калькулятор для выбранного типа транспорта
@@ -64,7 +95,7 @@ class MapAppController:
 
             route_calculator = self.route_calculators[transport_type]
 
-            # Рассчитываем маршрут
+            # Рассчитываем маршрут с использованием кэша
             route_coords, route_length_km, orig_coords, dest_coords = route_calculator.calculate_route(
                 start_address, end_address, use_cache=True
             )
@@ -95,7 +126,7 @@ class MapAppController:
             # Добавляем информацию о кэше
             cache_info = route_calculator.get_cache_info()
             route_info += f"\nКэш маршрутов: {cache_info['route_cache']['size']} записей"
-            print(elapsed_time)
+
             self.window.update_info(route_info)
 
         except Exception as e:
@@ -109,10 +140,22 @@ class MapAppController:
             self.window.update_info(f"Ошибка: {error_msg}")
 
         finally:
+            # Снимаем состояние загрузки независимо от результата
             self.window.set_loading(False)
 
     def run(self):
-        """Запускает приложение"""
+        """
+        Запускает основное выполнение приложения.
+
+        Выполняет:
+        1. Загрузку статической карты в интерфейс
+        2. Отображение главного окна
+        3. Запуск основного цикла обработки событий Qt
+        4. Очистку временных файлов при завершении
+
+        Returns:
+            int: Код завершения приложения
+        """
         # Загружаем статическую карту
         if not self.window.load_static_map():
             show_error_dialog(
@@ -120,18 +163,26 @@ class MapAppController:
                 "Ошибка",
                 "Файл карты не найден: map.html\nУбедитесь, что файл находится в той же директории."
             )
+            return 1
 
+        # Показываем главное окно
         self.window.show()
+
+        # Запускаем основной цикл приложения
         exit_code = self.app.exec()
 
-        # Очистка временных файлов
+        # Очистка временных файлов перед завершением
         cleanup_temp_files()
 
         sys.exit(exit_code)
 
 
 def main():
-    """Точка входа в приложение"""
+    """
+    Точка входа в приложение.
+
+    Создает и запускает экземпляр контроллера приложения.
+    """
     app = MapAppController()
     app.run()
 
